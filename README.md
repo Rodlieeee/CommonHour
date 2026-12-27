@@ -1,6 +1,6 @@
-# Meeting Timezone Overlap Finder
+# Commonhour
 
-A responsive web tool that helps distributed teams find meeting times that fall inside everyone's working hours, across cities and time zones.
+**Meeting timezone overlap finder.** Commonhour is a responsive web tool that helps distributed teams find meeting times that fall inside everyone's working hours, across cities and time zones.
 
 Built for the **Intern Dep Solutions — Web Development Week 1 Project** (Interactive Meeting Timezone Overlap Finder).
 
@@ -68,7 +68,7 @@ The tests cover winter and summer offsets, half-hour and 45-minute offsets (Indi
 ## Folder structure
 
 ```
-INTERNDEP/
+Interactive-Meeting-Timezone-Overlap-Finder/
 ├── index.html              Page markup
 ├── css/
 │   └── styles.css          Responsive styles

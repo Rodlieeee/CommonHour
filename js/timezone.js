@@ -1,5 +1,5 @@
 /**
- * timezone.js — pure time-zone logic for the Meeting Timezone Overlap Finder.
+ * timezone.js — pure time-zone logic for Commonhour (meeting timezone overlap finder).
  *
  * Everything here works with absolute instants (milliseconds since the Unix
  * epoch) and IANA time-zone identifiers such as "Asia/Manila". UTC offsets are

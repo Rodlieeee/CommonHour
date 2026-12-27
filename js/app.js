@@ -1,5 +1,5 @@
 /**
- * app.js — UI for the Meeting Timezone Overlap Finder.
+ * app.js — UI for Commonhour, the meeting timezone overlap finder.
  * Depends on window.TZ (js/timezone.js) and window.CITIES (js/cities.js).
  */
 (function () {
