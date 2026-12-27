@@ -5,96 +5,113 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Compare local times across cities and find working hours that overlap for a meeting.">
   <title>Commonhour — Meeting Timezone Overlap Finder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#results">Skip to results</a>
 
-  <header class="site-header">
-    <div class="wrap">
-      <h1>Commonhour</h1>
-      <p class="tagline">Meeting timezone overlap finder</p>
-      <p class="lede">Add the cities your team works from, set each one's working hours, and see the hours everyone has in common.</p>
-    </div>
-  </header>
-
-  <main class="wrap">
-    <!-- 1. Cities ---------------------------------------------------------->
-    <section class="panel" aria-labelledby="cities-heading">
-      <div class="panel-head">
-        <h2 id="cities-heading">Cities</h2>
-        <p class="hint" id="city-count" aria-live="polite"></p>
+  <!-- Top bar: product name and meeting settings ----------------------------->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="9" cy="12" r="7"></circle>
+          <circle cx="15" cy="12" r="7"></circle>
+        </svg>
+        <div>
+          <h1 class="brand-name">Commonhour</h1>
+          <p class="brand-sub">Meeting timezone overlap finder</p>
+        </div>
       </div>
 
-      <form id="add-city-form" class="add-city" autocomplete="off" novalidate>
-        <label for="city-input">Add a city or time zone</label>
-        <div class="add-city-row">
-          <input id="city-input" name="city" type="text" list="city-options"
-                 placeholder="e.g. London or Europe/London"
-                 aria-describedby="city-error city-help">
-          <datalist id="city-options"></datalist>
-          <button type="submit" class="btn btn-primary">Add city</button>
-        </div>
-        <p id="city-help" class="hint">Pick a suggestion, or type any IANA time zone such as America/Bogota.</p>
-        <p id="city-error" class="field-error" role="alert"></p>
-      </form>
-
-      <ul id="city-list" class="city-list" aria-label="Selected cities"></ul>
-      <p id="city-empty" class="empty" hidden>No cities yet. Add at least two to compare working hours.</p>
-    </section>
-
-    <!-- 2. Settings -------------------------------------------------------->
-    <section class="panel" aria-labelledby="settings-heading">
-      <h2 id="settings-heading">Meeting settings</h2>
-      <div class="settings">
+      <section class="settings" aria-labelledby="settings-heading">
+        <h2 id="settings-heading" class="visually-hidden">Meeting settings</h2>
         <div class="field">
           <label for="meeting-date">Date</label>
           <input id="meeting-date" type="date">
         </div>
         <div class="field">
-          <label for="ref-zone">Show timeline in</label>
+          <label for="ref-zone">Timeline in</label>
           <select id="ref-zone"></select>
         </div>
-        <div class="field">
-          <label for="duration">Meeting length</label>
+        <div class="field field-narrow">
+          <label for="duration">Length</label>
           <select id="duration">
-            <option value="30">30 minutes</option>
-            <option value="45">45 minutes</option>
-            <option value="60" selected>60 minutes</option>
-            <option value="90">90 minutes</option>
+            <option value="30">30 min</option>
+            <option value="45">45 min</option>
+            <option value="60" selected>60 min</option>
+            <option value="90">90 min</option>
           </select>
         </div>
-      </div>
-    </section>
-
-    <!-- 3. Timeline -------------------------------------------------------->
-    <section class="panel" aria-labelledby="timeline-heading">
-      <div class="panel-head">
-        <h2 id="timeline-heading">24-hour timeline</h2>
-        <p class="hint" id="timeline-caption"></p>
-      </div>
-      <div class="legend" aria-hidden="true">
-        <span><i class="swatch swatch-work"></i>Working hours</span>
-        <span><i class="swatch swatch-overlap"></i>Everyone available</span>
-        <span><i class="swatch swatch-now"></i>Now</span>
-      </div>
-      <div id="timeline" class="timeline" role="img" aria-labelledby="timeline-heading timeline-summary"></div>
-      <p id="timeline-summary" class="visually-hidden"></p>
-    </section>
-
-    <!-- 4. Results --------------------------------------------------------->
-    <section class="panel" id="results" aria-labelledby="results-heading" tabindex="-1">
-      <h2 id="results-heading">Results</h2>
-      <div id="results-body" aria-live="polite"></div>
-      <p id="copy-status" class="copy-status" role="status"></p>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="wrap">
-      <p>Times come from your browser's built-in time-zone data (Intl API), so daylight-saving changes are included. Your cities and hours are saved in this browser only.</p>
+      </section>
     </div>
-  </footer>
+  </header>
+
+  <div class="shell">
+    <!-- Sidebar: cities ----------------------------------------------------->
+    <aside class="sidebar" aria-labelledby="cities-heading">
+      <div class="sidebar-head">
+        <h2 id="cities-heading">Cities</h2>
+        <p class="count" id="city-count" aria-live="polite"></p>
+      </div>
+
+      <form id="add-city-form" class="add-city" autocomplete="off" novalidate>
+        <label for="city-input" class="visually-hidden">Add a city or time zone</label>
+        <div class="add-city-row">
+          <input id="city-input" name="city" type="text" list="city-options"
+                 placeholder="Add a city or time zone"
+                 aria-describedby="city-error city-help">
+          <datalist id="city-options"></datalist>
+          <button type="submit" class="btn btn-primary btn-icon-text">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add</span>
+          </button>
+        </div>
+        <p id="city-help" class="hint">For example London, or any IANA zone such as America/Bogota</p>
+        <p id="city-error" class="field-error" role="alert"></p>
+      </form>
+
+      <ul id="city-list" class="city-list" aria-label="Selected cities"></ul>
+      <p id="city-empty" class="empty" hidden>No cities yet. Add at least two to compare working hours.</p>
+    </aside>
+
+    <!-- Main content -------------------------------------------------------->
+    <main class="content">
+      <section id="next-window" class="next-card" aria-labelledby="next-heading" aria-live="polite"></section>
+
+      <section class="panel" aria-labelledby="timeline-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="timeline-heading">24-hour timeline</h2>
+            <p class="hint" id="timeline-caption"></p>
+          </div>
+          <div class="legend" aria-hidden="true">
+            <span><i class="swatch swatch-daylight"></i>Night to day</span>
+            <span><i class="swatch swatch-work"></i>Working hours</span>
+            <span><i class="swatch swatch-overlap"></i>Everyone available</span>
+            <span><i class="swatch swatch-now"></i>Now</span>
+          </div>
+        </div>
+        <div id="timeline" class="timeline" role="img" aria-labelledby="timeline-heading timeline-summary"></div>
+        <p id="timeline-summary" class="visually-hidden"></p>
+      </section>
+
+      <section class="panel" id="results" aria-labelledby="results-heading" tabindex="-1">
+        <div class="panel-head">
+          <h2 id="results-heading">Overlap and suggested meetings</h2>
+        </div>
+        <div id="results-body" aria-live="polite"></div>
+        <p id="copy-status" class="copy-status" role="status"></p>
+      </section>
+
+      <footer class="site-footer">
+        <p>Times come from your browser's built-in time-zone data (Intl API), so daylight-saving changes are included. Your cities and hours are saved in this browser only.</p>
+      </footer>
+    </main>
+  </div>
 
   <script src="js/timezone.js"></script>
   <script src="js/cities.js"></script>

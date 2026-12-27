@@ -248,20 +248,22 @@
         return `
         <li class="city" data-id="${c.id}">
           <div class="city-head">
-            <div>
+            ${dialSvg(c.timeZone, now)}
+            <div class="city-title">
               <h3 class="city-name">${escapeHtml(c.name)}</h3>
-              <p class="city-zone">${sub}</p>
+              <p class="city-zone" title="${sub}">${sub}</p>
             </div>
-            <button type="button" class="btn btn-quiet remove" aria-label="Remove ${escapeHtml(c.name)}">Remove</button>
+            <button type="button" class="icon-button remove" aria-label="Remove ${escapeHtml(c.name)}" title="Remove">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
           </div>
-          <p class="clock">
+          <div class="city-time">
             <time class="clock-time" data-tz="${escapeHtml(c.timeZone)}">${TZ.formatTime(now, c.timeZone, true)}</time>
-          </p>
-          <p class="clock-meta">
-            <span class="clock-date" data-tz="${escapeHtml(c.timeZone)}">${TZ.formatDate(now, c.timeZone)}</span>
-            <span aria-hidden="true">\u00b7</span>
-            <span class="clock-offset" data-tz="${escapeHtml(c.timeZone)}">${offsetText(now, c.timeZone)}</span>
-          </p>
+            <p class="clock-meta">
+              <span class="clock-date" data-tz="${escapeHtml(c.timeZone)}">${TZ.formatDate(now, c.timeZone)}</span>
+              <span class="clock-offset" data-tz="${escapeHtml(c.timeZone)}">${offsetText(now, c.timeZone)}</span>
+            </p>
+          </div>
           <fieldset class="hours">
             <legend>Working hours <span class="visually-hidden">in ${escapeHtml(c.name)}</span></legend>
             <div class="hours-row">
@@ -283,6 +285,36 @@
     $('#city-input').disabled = false;
   }
 
+  // Analog dial (signature detail): hands show the city's local time and the
+  // face turns dark between 18:00 and 06:00 local time.
+  function dialSvg(timeZone, now) {
+    const ticks = Array.from({ length: 12 }, (_, i) =>
+      `<line x1="24" y1="5" x2="24" y2="${i % 3 === 0 ? 9.5 : 7.5}" transform="rotate(${i * 30} 24 24)"/>`
+    ).join('');
+    const svg = `
+      <svg class="dial" viewBox="0 0 48 48" data-tz="${escapeHtml(timeZone)}" aria-hidden="true">
+        <circle class="dial-face" cx="24" cy="24" r="22.5"/>
+        <g class="dial-ticks">${ticks}</g>
+        <line class="dial-hour" x1="24" y1="24" x2="24" y2="14"/>
+        <line class="dial-min" x1="24" y1="24" x2="24" y2="8.5"/>
+        <line class="dial-sec" x1="24" y1="27.5" x2="24" y2="7"/>
+        <circle class="dial-pin" cx="24" cy="24" r="1.8"/>
+      </svg>`;
+    const holder = document.createElement('div');
+    holder.innerHTML = svg.trim();
+    setDial(holder.firstChild, now);
+    return holder.innerHTML;
+  }
+
+  function setDial(svg, now) {
+    const p = TZ.getZonedParts(now, svg.dataset.tz);
+    const rotate = (el, deg) => el.setAttribute('transform', `rotate(${deg.toFixed(2)} 24 24)`);
+    rotate(svg.querySelector('.dial-hour'), ((p.hour % 12) + p.minute / 60) * 30);
+    rotate(svg.querySelector('.dial-min'), (p.minute + p.second / 60) * 6);
+    rotate(svg.querySelector('.dial-sec'), p.second * 6);
+    svg.classList.toggle('is-night', p.hour < 6 || p.hour >= 18);
+  }
+
   function offsetText(t, timeZone) {
     const offset = TZ.formatOffset(t, timeZone);
     const abbr = TZ.zoneAbbreviation(t, timeZone);
@@ -291,7 +323,7 @@
 
   function renderRefOptions() {
     const select = $('#ref-zone');
-    const opts = [`<option value="local">Your local time (${escapeHtml(LOCAL_TZ)})</option>`];
+    const opts = [`<option value="local">Your time (${escapeHtml(zoneDisplayName(LOCAL_TZ))})</option>`];
     for (const c of state.cities) {
       opts.push(`<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.timeZone)})</option>`);
     }
@@ -336,9 +368,85 @@
       ? Array.from(intervals.values()).reduce((acc, list) => TZ.intersect(acc, list))
       : [];
 
+    renderNext(invalid);
     renderTimeline(refTz, bounds, intervals, overlaps, canCompare);
     renderResults(refTz, bounds, overlaps, invalid);
     save();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Next shared window (live, counted from now, independent of the date picker)
+  // ---------------------------------------------------------------------------
+
+  const DAY = 24 * TZ.HOUR;
+  const LOOKAHEAD_DAYS = 7;
+
+  function countdown(ms) {
+    if (ms < TZ.MINUTE) return 'under a minute';
+    return TZ.formatDuration(Math.floor(ms / TZ.MINUTE) * TZ.MINUTE);
+  }
+
+  function renderNext(invalid) {
+    const el = $('#next-window');
+    const refTz = refTimeZone();
+    const label = (dotClass, text) =>
+      `<p class="next-label" id="next-heading"><span class="status-dot ${dotClass}"></span>${text}</p>`;
+
+    if (state.cities.length < 2 || invalid.length) {
+      el.className = 'next-card is-idle';
+      el.innerHTML = `
+        <div>
+          ${label('', 'Next shared window')}
+          <p class="next-empty-title">${state.cities.length < 2 ? 'Add at least two cities' : 'Check the working hours'}</p>
+          <p class="next-empty-text">${state.cities.length < 2
+            ? 'Commonhour compares the working hours of each city and shows the next time everyone is available.'
+            : `Fix the working hours for ${invalid.map((c) => escapeHtml(c.name)).join(', ')} to find the next shared window.`}</p>
+        </div>`;
+      return;
+    }
+
+    const now = Date.now();
+    const next = TZ.findOverlap(state.cities, now - DAY, now + LOOKAHEAD_DAYS * DAY).find((iv) => iv.end > now);
+
+    if (!next) {
+      el.className = 'next-card is-none';
+      el.innerHTML = `
+        <div>
+          ${label('', 'Next shared window')}
+          <p class="next-empty-title">No shared window in the next ${LOOKAHEAD_DAYS} days</p>
+          <p class="next-empty-text">These working hours never overlap for all ${state.cities.length} cities. Try starting earlier or finishing later in one city, or remove a city.</p>
+        </div>`;
+      return;
+    }
+
+    const open = next.start <= now;
+    const nextDate = TZ.todayIn(refTz, next.start);
+    const cities = state.cities
+      .map((c) => `
+        <li>
+          <span class="next-city-name">${escapeHtml(c.name)}</span>
+          <span class="next-city-time">${escapeHtml(timeRange(next.start, next.end, c.timeZone))}</span>
+          <span class="next-city-date">${escapeHtml(TZ.formatDate(next.start, c.timeZone))}</span>
+        </li>`)
+      .join('');
+
+    el.className = 'next-card';
+    el.innerHTML = `
+      <div class="next-top">
+        <div>
+          ${label(open ? 'is-open' : '', open ? 'Shared window open now' : 'Next shared window')}
+          <p class="next-figure">${escapeHtml(timeRange(next.start, next.end, refTz))}</p>
+          <p class="next-meta">${escapeHtml(TZ.formatDate(next.start, refTz))} \u00b7 ${escapeHtml(refLabel())} \u00b7 ${TZ.formatDuration(next.end - next.start)} long</p>
+        </div>
+        <div class="next-count">
+          <p class="next-count-value">${open ? countdown(next.end - now) : countdown(next.start - now)}</p>
+          <p class="next-count-label">${open ? 'until it closes' : 'until it opens'}</p>
+        </div>
+      </div>
+      <ul class="next-cities" aria-label="Local times for each city">${cities}</ul>
+      ${nextDate !== state.date
+        ? `<div class="next-actions"><button type="button" class="btn btn-secondary btn-small" id="show-next-day">Show this day on the timeline</button></div>`
+        : ''}`;
   }
 
   function pct(t) {
@@ -386,7 +494,7 @@
         .join('');
       return `
         <div class="tl-label" ${at(row)}><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(TZ.formatOffset(Date.now(), c.timeZone))}</span></div>
-        <div class="tl-track" ${at(row)}><div class="tl-bar">${blocks}</div><div class="tl-locals" aria-hidden="true">${local}</div></div>`;
+        <div class="tl-track" ${at(row)}><div class="tl-bar" style="background:${daylightGradient(c.timeZone, bounds)}">${blocks}</div><div class="tl-locals" aria-hidden="true">${local}</div></div>`;
     });
 
     const overlapBlocks = overlaps
@@ -412,11 +520,35 @@
         <div class="tl-track tl-scale" ${at(1)}>${scale}</div>
         ${rows.join('')}
         ${overlapRow}
-        <div class="tl-overlay" aria-hidden="true">${gridlines}${bands}<span class="tl-now" hidden></span></div>
+        <div class="tl-overlay" aria-hidden="true">${gridlines}${bands}<span class="tl-now" hidden><span class="tl-now-label"></span></span></div>
       </div>`;
 
     updateNowMarker();
     $('#timeline-summary').textContent = timelineSummary(refTz, intervals, overlaps);
+  }
+
+  // Background for a city's bar: a soft neutral shift from night to day,
+  // computed from that city's local hour at each point of the timeline.
+  const NIGHT_RGB = [214, 220, 230];
+  const DAY_RGB = [250, 251, 252];
+
+  function daylightLevel(localHour) {
+    if (localHour < 5 || localHour >= 21) return 0;
+    if (localHour < 8) return (localHour - 5) / 3;
+    if (localHour < 18) return 1;
+    return 1 - (localHour - 18) / 3;
+  }
+
+  function daylightGradient(timeZone, bounds) {
+    const stops = [];
+    const step = 30 * TZ.MINUTE;
+    for (let t = bounds.start; t <= bounds.end; t += step) {
+      const p = TZ.getZonedParts(t, timeZone);
+      const k = daylightLevel(p.hour + p.minute / 60);
+      const rgb = NIGHT_RGB.map((n, i) => Math.round(n + (DAY_RGB[i] - n) * k));
+      stops.push(`rgb(${rgb.join(',')}) ${pct(t).toFixed(2)}%`);
+    }
+    return `linear-gradient(90deg, ${stops.join(', ')})`;
   }
 
   function timelineSummary(refTz, intervals, overlaps) {
@@ -437,6 +569,7 @@
     if (now >= view.refStart && now < view.refEnd) {
       marker.hidden = false;
       marker.style.left = `${pct(now)}%`;
+      $('.tl-now-label', marker).textContent = TZ.formatTime(now, view.refTz);
     } else {
       marker.hidden = true;
     }
@@ -458,7 +591,7 @@
     if (!overlaps.length) {
       body.innerHTML = `
         <div class="result-none">
-          <p class="result-title">No common working hours on ${escapeHtml(dateText)}.</p>
+          <p class="result-title">No common working hours on ${escapeHtml(dateText)}</p>
           <p>The selected working hours never line up for all ${state.cities.length} cities. Try starting earlier or finishing later in one city, or remove a city.</p>
         </div>`;
       return;
@@ -467,9 +600,9 @@
     const total = overlaps.reduce((sum, iv) => sum + (iv.end - iv.start), 0);
     const rangesHtml = overlaps
       .map((iv) => `
-        <li>
-          <strong>${escapeHtml(timeRange(iv.start, iv.end, refTz))}</strong>${dayBadge(iv.start, refTz)}
-          <span class="muted">(${TZ.formatDuration(iv.end - iv.start)}, ${escapeHtml(refLabel())})</span>
+        <li class="range">
+          <span class="range-time">${escapeHtml(timeRange(iv.start, iv.end, refTz))}</span>${dayBadge(iv.start, refTz)}
+          <span class="range-meta">${TZ.formatDuration(iv.end - iv.start)} \u00b7 ${escapeHtml(refLabel())}</span>
         </li>`)
       .join('');
 
@@ -487,7 +620,7 @@
 
     body.innerHTML = `
       <div class="result-found">
-        <p class="result-title">Everyone is available for ${TZ.formatDuration(total)} on ${escapeHtml(dateText)}.</p>
+        <p class="result-note result-title">Everyone is available for ${TZ.formatDuration(total)} on ${escapeHtml(dateText)}</p>
         <ul class="ranges">${rangesHtml}</ul>
       </div>
       ${slotsHtml}`;
@@ -498,14 +631,20 @@
     const lines = state.cities
       .map((c) => `
         <li><span class="slot-city">${escapeHtml(c.name)}</span>
-          <span>${escapeHtml(timeRange(slot.start, slot.end, c.timeZone))}${dayBadge(slot.start, c.timeZone)}</span></li>`)
+          <span class="slot-local">${escapeHtml(timeRange(slot.start, slot.end, c.timeZone))}${dayBadge(slot.start, c.timeZone)}</span></li>`)
       .join('');
     return `
       <li class="slot">
         <div class="slot-head">
-          <p class="slot-time">${escapeHtml(timeRange(slot.start, slot.end, refTz))}
-            <span class="muted">${escapeHtml(refLabel())}</span></p>
-          <button type="button" class="btn btn-secondary copy" data-index="${index}">Copy summary</button>
+          <div>
+            <p class="slot-index">Option ${index + 1}</p>
+            <p class="slot-time">${escapeHtml(timeRange(slot.start, slot.end, refTz))}</p>
+            <p class="slot-zone">${escapeHtml(refLabel())}</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-small copy" data-index="${index}" aria-label="Copy summary for option ${index + 1}">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+            <span>Copy</span>
+          </button>
         </div>
         <ul class="slot-cities">${lines}</ul>
       </li>`;
@@ -577,7 +716,16 @@
     for (const el of document.querySelectorAll('.clock-offset')) {
       el.textContent = offsetText(now, el.dataset.tz); // changes at a DST switch
     }
+    for (const svg of document.querySelectorAll('.dial')) setDial(svg, now);
     updateNowMarker();
+
+    // Refresh the "next shared window" countdown once a minute.
+    const minute = Math.floor(now / TZ.MINUTE);
+    if (minute !== tick.lastMinute) {
+      tick.lastMinute = minute;
+      const invalid = state.cities.filter((c) => !TZ.validateHours(c.start, c.end).ok);
+      if (!$('#next-window').contains(document.activeElement)) renderNext(invalid);
+    }
 
     // Keep "today" current if the page stays open past midnight.
     if (state.dateAuto) {
@@ -651,6 +799,18 @@
     $('#duration').addEventListener('change', (e) => {
       state.duration = Number(e.target.value);
       update();
+    });
+
+    $('#next-window').addEventListener('click', (e) => {
+      if (!e.target.closest('#show-next-day')) return;
+      const now = Date.now();
+      const next = TZ.findOverlap(state.cities, now - DAY, now + LOOKAHEAD_DAYS * DAY).find((iv) => iv.end > now);
+      if (!next) return;
+      state.date = TZ.todayIn(refTimeZone(), next.start);
+      state.dateAuto = state.date === TZ.todayIn(refTimeZone());
+      $('#meeting-date').value = state.date;
+      update();
+      $('#timeline-heading').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
     $('#results-body').addEventListener('click', (e) => {

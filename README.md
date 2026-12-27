@@ -28,6 +28,9 @@ Remote teammates often work in different time zones, so finding a time that suit
 - **Validation** for incomplete ranges and ranges where the start equals the end, plus a note for overnight shifts.
 
 **Extras**
+- **Next shared window** card: a live countdown to the next time everyone is available (or how long the current one stays open), with each city's local time.
+- An **analog clock** on every city card, with a light face during the day and a dark face at night.
+- Timeline bars shaded from **night to day** using each city's local hours, so you can see at a glance who would be meeting late or early.
 - Pick any **date**, so you can plan ahead across daylight-saving changes. The timeline notes when a day has 23 or 25 hours.
 - Choose which zone the timeline is shown in: your local time or any selected city.
 
@@ -101,6 +104,8 @@ Mobile view:
 - The city list is a starter set. Other places must be added by their IANA zone name (for example `Asia/Dhaka`).
 - Copying uses the Clipboard API with a fallback. Some browsers may block it on `file://` pages, in which case the times can be selected and copied by hand.
 - Saved settings live in one browser's LocalStorage and do not sync between devices.
+- The IBM Plex fonts load from Google Fonts. Offline, the page falls back to the system font and still works.
+- The "Next shared window" looks ahead 7 days from now.
 
 ## Tech stack
 
